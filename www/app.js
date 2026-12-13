@@ -437,23 +437,26 @@ function viewReco() {
   var P = prof(), box = h('div', { class: 'stack' });
   box.appendChild(h('h2', { text: '내 음역에 맞는 곡' }));
   if (!P) { box.appendChild(h('div', { class: 'notice' }, '추천은 내 음역이 있어야 나옵니다. ', h('a', { href: '#range', text: '내 음역 탭' }), '에서 애창곡을 넣어 주세요.')); return box; }
-  var mine = {}, arts = [], pool = [], seen = {};
+  var mineBy = {}, arts = [], pool = [], seen = {};
   S.songs.forEach(function (s) {
     if (s.a) arts.push(s.a.toLowerCase().replace(/\s+/g, ''));
     if (!s.r && s.k == null) { var R = songRange(s); pool.push({ t: s.t, a: s.a, R: R, sus: s.sus, id: s.id, who: [], src: 'mine' }); }
-    mine[titleKey(s.t)] = 1;
+    (mineBy[titleKey(s.t)] = mineBy[titleKey(s.t)] || []).push(s.a ? s.a.toLowerCase().replace(/\s+/g, '') : '');
   });
+  // 같은 제목이라도 가수가 다르면 다른 곡으로 본다 (커버·동명이곡). 내 곡에 가수가 비어 있으면 제목만으로 같은 곡으로 본다.
+  function isMine(t, a) { var l = mineBy[titleKey(t)]; if (!l) return false; for (var i = 0; i < l.length; i++) if (!l[i] || artistHit([l[i]], a)) return true; return false; }
+  function sKey(t, a) { var m = /\(([^()]+)\)\s*$/.exec(String(a || '')); return titleKey(t) + '|' + String(m ? m[1] : (a || '')).toLowerCase().replace(/\s+/g, ''); }
   // 지인들이 넣은 곡: 실제 기록이 있으면 그 음역을 쓴다
   friendLists().forEach(function (f) { f.songs.forEach(function (s) {
-    var k = titleKey(s.t); if (!s.t || mine[k]) return;
-    var R = songRange(s), e = seen[k];
+    if (!s.t || isMine(s.t, s.a)) return;
+    var k = sKey(s.t, s.a), R = songRange(s), e = seen[k];
     if (!e) { e = seen[k] = { t: s.t, a: s.a, R: R, sus: s.sus, who: [], raw: s, src: 'friend' }; pool.push(e); }
     else if (R && (!e.R || (e.R.est && !R.est))) { e.R = R; e.raw = s; }
     if (e.who.indexOf(f.nick) < 0) e.who.push(f.nick);
   }); });
   CAT.forEach(function (c) {
-    var k = titleKey(c.t); if (mine[k]) return;
-    var e = seen[k];
+    if (isMine(c.t, c.a)) return;
+    var k = sKey(c.t, c.a), e = seen[k];
     var CR = songRange(c);
     if (e) { if (!e.R) { e.R = CR; e.cat = true; } if (!e.a) e.a = c.a; return; }
     e = seen[k] = { t: c.t, a: c.a, R: CR, who: [], cat: true, fal: c.fal, fem: c.fem, src: 'cat' }; pool.push(e);
@@ -522,8 +525,8 @@ function favCard() {
     var have = {}; S.songs.forEach(function (s) { have[titleKey(s.t)] = 1; });
     var qq = q.toLowerCase().replace(/\s+/g, ''), list = [], used = {};
     S.others.forEach(function (x) { var k = titleKey(x.t); if (used[k] || x.hi == null) return; if ((x.t + (x.a || '')).toLowerCase().replace(/\s+/g, '').indexOf(qq) >= 0) { used[k] = 1; list.push({ t: x.t, a: x.a, hi: x.hi, lo: x.lo, tj: x.tj, ky: x.ky, src: '지인 기록' }); } });
-    catSearch(q, 8).forEach(function (x) { var k = titleKey(x.t); if (used[k]) return; used[k] = 1; list.push({ t: x.t, a: x.a, hi: x.hi, lo: x.lo, src: '기본 목록' }); });
-    list.slice(0, 8).forEach(function (x) {
+    catSearch(q, 10).forEach(function (x) { var k = titleKey(x.t) + '|' + x.a; if (used[k]) return; used[k] = 1; list.push({ t: x.t, a: x.a, hi: x.hi, lo: x.lo, src: '기본 목록' }); });
+    list.slice(0, 10).forEach(function (x) {
       var dup = have[titleKey(x.t)];
       res.appendChild(h('button', { class: 'btn sm', type: 'button', disabled: dup, text: (dup ? '이미 있음: ' : '추가: ') + x.t + ' · ' + x.a + ' · 최고음 ' + noteKo(x.hi).replace('옥타브', '옥'), on: { click: function () {
         add({ id: uuid(), t: x.t, a: x.a || '', tj: x.tj || '', ky: x.ky || '', r: '', lo: x.lo == null ? null : x.lo, hi: x.hi, sus: false, k: 0, o: 0 }, '애창곡에 넣었습니다. 원키로 부르는 것으로 넣었으니, 키를 바꿔 부르면 내 곡에서 고쳐 주세요.');
