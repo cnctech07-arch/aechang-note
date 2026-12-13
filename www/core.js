@@ -18,26 +18,36 @@ function bestKey(P,lo,hi,sus){
   }
   return best;
 }
-/* 내 음역을 부른 기록에서 계산한다.
-   "부른 곡" = 음역이 있고, 부른 키가 기록됐거나 편함/컨디션으로 표시한 곡. "무리"는 뺀다.
+/* 곡의 음역. 최저음을 모르면 최고음에서 15반음 아래로 추정한다(est=true). 최고음도 없으면 null */
+function songRange(s){
+  if(!s||s.hi==null)return null;
+  return {lo:s.lo!=null?s.lo:s.hi-15,hi:s.hi,est:s.lo==null};
+}
+/* 내 음역을 애창곡과 부른 기록에서 계산한다.
+   "부른 곡" = 최고음을 알고, 부른 키가 기록됐거나 편함/컨디션으로 표시한 곡. "무리"는 뺀다.
    편한 음역: 편함으로 표시한 곡 전체 + 표시 없는 곡들의 가운데 값
-   한계 음역: 부른 곡 전체에서 가장 낮은 음 ~ 가장 높은 음 */
+   한계 음역: 부른 곡 전체에서 가장 낮은 음 ~ 가장 높은 음
+   최저음을 아는 곡이 하나도 없으면 낮은 쪽은 추정한다(lowEst=true) */
 function deriveProfile(songs){
   var eL=[],eH=[],pL=[],pH=[],aL=[],aH=[];
   songs.forEach(function(s){
-    if(s.lo==null||s.hi==null||s.r==='hard')return;
+    if(s.hi==null||s.r==='hard')return;
     if(!(s.r==='easy'||s.r==='ok'||s.k!=null))return;
-    var sh=(s.k||0)+(s.o||0),L=s.lo+sh,H=s.hi+sh;
-    aL.push(L);aH.push(H);
-    if(s.r==='easy'){eL.push(L);eH.push(H)}else if(s.r!=='ok'){pL.push(L);pH.push(H)}
+    var sh=(s.k||0)+(s.o||0),H=s.hi+sh,L=s.lo!=null?s.lo+sh:null;
+    aH.push(H);if(L!=null)aL.push(L);
+    if(s.r==='easy'){eH.push(H);if(L!=null)eL.push(L)}else if(s.r!=='ok'){pH.push(H);if(L!=null)pL.push(L)}
   });
   if(!eH.length&&!pH.length)return null;
   function med(a){a=a.slice().sort(function(x,y){return x-y});return a[Math.floor((a.length-1)/2)]}
   var ch=-999,cl=999;
-  if(eH.length){ch=Math.max.apply(null,eH);cl=Math.min.apply(null,eL)}
-  if(pH.length){ch=Math.max(ch,med(pH));cl=Math.min(cl,med(pL))}
+  if(eH.length)ch=Math.max.apply(null,eH);
+  if(pH.length)ch=Math.max(ch,med(pH));
+  if(eL.length)cl=Math.min.apply(null,eL);
+  if(pL.length)cl=Math.min(cl,med(pL));
+  var lh=Math.max(Math.max.apply(null,aH),ch);
+  if(cl===999){cl=ch-14;return {cl:cl,ch:ch,ll:Math.min(cl,lh-19),lh:lh,lowEst:true}}
   if(cl>ch)cl=ch;
-  return {cl:cl,ch:ch,ll:Math.min(Math.min.apply(null,aL),cl),lh:Math.max(Math.max.apply(null,aH),ch)};
+  return {cl:cl,ch:ch,ll:Math.min(aL.length?Math.min.apply(null,aL):cl,cl),lh:lh};
 }
 function keyLabel(k,o){
   var s=k===0?'원키':('키 '+(k>0?'+':'')+k);
@@ -61,8 +71,10 @@ function rangeOverlap(a,b){
 /* 두 음역을 합쳐 넓은 쪽을 쓴다 */
 function unionProfile(a,b){
   if(!a)return b||null; if(!b)return a;
-  var cl=Math.min(a.cl,b.cl),ch=Math.max(a.ch,b.ch);
-  return {cl:cl,ch:ch,ll:Math.min(a.ll,b.ll,cl),lh:Math.max(a.lh,b.lh,ch)};
+  if(a.lowEst&&!b.lowEst){a={cl:b.cl,ch:a.ch,ll:b.ll,lh:a.lh}}else if(b.lowEst&&!a.lowEst){b={cl:a.cl,ch:b.ch,ll:a.ll,lh:b.lh}}
+  var cl=Math.min(a.cl,b.cl),ch=Math.max(a.ch,b.ch),r={cl:cl,ch:ch,ll:Math.min(a.ll,b.ll,cl),lh:Math.max(a.lh,b.lh,ch)};
+  if(a.lowEst&&b.lowEst)r.lowEst=true;
+  return r;
 }
 /* ---- 음높이 감지 (McLeod 방식 정규화 자기상관) ---- */
 function detectPitch(buf,sr,key){
@@ -151,5 +163,5 @@ RecAnalyzer.prototype.step=function(ms){
 };
 RecAnalyzer.prototype.progress=function(){return this.x.length?Math.min(1,this.pos/this.x.length):1};
 RecAnalyzer.prototype.result=function(){return this.meter.result()};
-if(typeof module!=='undefined')module.exports={noteKo:noteKo,noteIntl:noteIntl,fit:fit,bestKey:bestKey,deriveProfile:deriveProfile,keyLabel:keyLabel,normKey:normKey,encodeShare:encodeShare,decodeShare:decodeShare,rangeOverlap:rangeOverlap,unionProfile:unionProfile,detectPitch:detectPitch,hzToMidi:hzToMidi,RangeMeter:RangeMeter,RecAnalyzer:RecAnalyzer};
+if(typeof module!=='undefined')module.exports={noteKo:noteKo,noteIntl:noteIntl,fit:fit,bestKey:bestKey,deriveProfile:deriveProfile,songRange:songRange,keyLabel:keyLabel,normKey:normKey,encodeShare:encodeShare,decodeShare:decodeShare,rangeOverlap:rangeOverlap,unionProfile:unionProfile,detectPitch:detectPitch,hzToMidi:hzToMidi,RangeMeter:RangeMeter,RecAnalyzer:RecAnalyzer};
 

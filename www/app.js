@@ -25,6 +25,17 @@ function toRow(s) { return { id: s.id, user_id: S.user.id, title: s.t, artist: s
 function sortSongs() { S.songs.sort(function (a, b) { return (a.t || '').localeCompare(b.t || '', 'ko'); }); }
 function saveCache() { try { localStorage.setItem(CK, JSON.stringify({ uid: S.user.id, me: S.me, songs: S.songs })); } catch (e) {} }
 function loadCache() { try { var o = JSON.parse(localStorage.getItem(CK) || 'null'); if (o && o.uid === S.user.id) { S.me = o.me; S.songs = o.songs || []; } } catch (e) {} }
+var CAT = (window.AECHANG_CATALOG || []).map(function (r) { return { a: r[0], t: r[1], hi: r[2], fh: r[3] || null, fal: !!r[4], n: (r[1] + ' ' + r[0]).toLowerCase().replace(/\s+/g, '') }; });
+function catSearch(q, max) {
+  q = String(q || '').toLowerCase().replace(/\s+/g, ''); if (q.length < 1) return [];
+  var a = [], b = [];
+  for (var i = 0; i < CAT.length; i++) { var c = CAT[i], t = c.t.toLowerCase().replace(/\s+/g, ''); if (t.indexOf(q) === 0) a.push(c); else if (c.n.indexOf(q) >= 0) b.push(c); }
+  return a.concat(b).slice(0, max || 8);
+}
+/* 곡이나 내 음역의 낮은 쪽이 추정값이면 높은 쪽만 비교한다 (추정끼리 비교해서 판정이 흔들리지 않게) */
+function hiOnly(P, R) { return (R.est || P.lowEst) ? { cl: -99, ll: -99, ch: P.ch, lh: P.lh } : P; }
+function bestFor(P, R, sus) { return bestKey(hiOnly(P, R), R.lo, R.hi, sus); }
+function titleKey(t) { return normKey(t, '').replace(/\|$/, ''); }
 function manualProfile() { var m = S.me; return (m && m.cl != null && m.ch != null && m.ll != null && m.lh != null) ? { cl: m.cl, ch: m.ch, ll: m.ll, lh: m.lh } : null; }
 function prof() { return unionProfile(manualProfile(), deriveProfile(S.songs)); }
 
@@ -161,7 +172,7 @@ function strip(P, song, shift) {
     me.appendChild(h('div', { class: 'band limit', style: 'left:' + pc(P.ll - .5) + ';width:' + w(P.ll, P.lh) }));
     me.appendChild(h('div', { class: 'band comfort', style: 'left:' + pc(P.cl - .5) + ';width:' + w(P.cl, P.ch) }));
   }
-  if (L != null) { var v = P ? fit(P, song.lo, song.hi, shift, song.sus).v : 'none'; sg.appendChild(h('div', { class: 'band s-' + v, style: 'left:' + pc(L - .5) + ';width:' + w(L, H) })); }
+  if (L != null) { var v = P ? fit(hiOnly(P, song), song.lo, song.hi, shift, song.sus).v : 'none'; sg.appendChild(h('div', { class: 'band s-' + v, style: 'left:' + pc(L - .5) + ';width:' + w(L, H) })); }
   el.appendChild(me); el.appendChild(sg);
   for (var m = Math.ceil(lo / 12) * 12; m <= hi; m += 12) el.appendChild(h('div', { class: 'tick', style: 'left:' + pc(m), text: (Math.floor(m / 12) - 3) + '옥 도' }));
   return el;
@@ -192,7 +203,7 @@ function viewSongs() {
     h('h2', { style: 'margin:0', text: '내 곡 ' + (S.songs.length ? S.songs.length + '곡' : '') }),
     h('button', { class: 'btn pri', text: '곡 추가', on: { click: function () { V.form = {}; render(); } } })));
   if (V.form) { box.appendChild(songForm()); return box; }
-  if (!P) box.appendChild(h('div', { class: 'notice' }, '아직 내 음역이 없습니다. ', h('a', { href: '#range', text: '내 음역 탭' }), '에서 내 노래 녹음을 넣으면 곡마다 추천 키가 나옵니다.'));
+  if (!P) box.appendChild(h('div', { class: 'notice' }, '아직 내 음역이 없습니다. ', h('a', { href: '#range', text: '내 음역 탭' }), '에서 애창곡을 넣으면 곡마다 추천 키가 나옵니다.'));
   var chips = h('div', { class: 'chips' });
   [['all', '전체'], ['easy', '편함'], ['ok', '컨디션 좋으면'], ['hard', '무리'], ['', '부르고 싶은 곡']].forEach(function (c) {
     chips.appendChild(h('button', { class: 'btn sm', 'aria-pressed': String(V.filter === c[0]), text: c[1], on: { click: function () { V.filter = c[0]; render(); } } }));
@@ -217,11 +228,11 @@ function viewSongs() {
 function curKey(s, P) {
   if (V.key[s.id]) return V.key[s.id];
   if (s.k != null) return { k: s.k, o: s.o || 0 };
-  if (P && s.lo != null && s.hi != null) { var b = bestKey(P, s.lo, s.hi, s.sus); return { k: b.k, o: b.o }; }
+  var R0 = songRange(s); if (P && R0) { var b = bestFor(P, R0, s.sus); return { k: b.k, o: b.o }; }
   return { k: 0, o: 0 };
 }
 function songRow(s, P) {
-  var has = s.lo != null && s.hi != null, b = (P && has) ? bestKey(P, s.lo, s.hi, s.sus) : null;
+  var R0 = songRange(s), has = !!R0, b = (P && has) ? bestFor(P, R0, s.sus) : null;
   var el = h('div', { class: 'song' });
   el.appendChild(h('button', { class: 'song-head', 'aria-expanded': String(V.open === s.id), on: { click: function () { V.open = V.open === s.id ? null : s.id; V.del = null; render(); } } },
     h('div', { class: 'nums' }, h('span', null, h('i', { text: 'TJ' }), s.tj || '-'), h('span', null, h('i', { text: 'KY' }), s.ky || '-')),
@@ -233,14 +244,14 @@ function songRow(s, P) {
   return el;
 }
 function songDetail(s, P, b) {
-  var d = h('div', { class: 'detail stack' }), has = s.lo != null && s.hi != null, ck = curKey(s, P), shift = ck.k + ck.o;
+  var d = h('div', { class: 'detail stack' }), R0 = songRange(s), has = !!R0, ck = curKey(s, P), shift = ck.k + ck.o, sr = has ? { lo: R0.lo, hi: R0.hi, sus: s.sus, est: R0.est } : null;
   function setK(k, o) { V.key[s.id] = { k: Math.max(-6, Math.min(6, k)), o: o }; render(); }
   if (has) {
-    d.appendChild(strip(P, s, shift)); d.appendChild(legend());
-    d.appendChild(h('p', { class: 'small mute', text: '이 키에서 곡 음역: ' + noteKo(s.lo + shift) + ' ~ ' + noteKo(s.hi + shift) + (s.sus ? ' (고음이 이어지는 곡)' : '') }));
+    d.appendChild(strip(P, sr, shift)); d.appendChild(legend());
+    d.appendChild(h('p', { class: 'small mute', text: '이 키에서 곡 음역: ' + noteKo(sr.lo + shift) + ' ~ ' + noteKo(sr.hi + shift) + (s.sus ? ' (고음이 이어지는 곡)' : '') + (R0.est ? ' · 최저음은 추정값입니다. 녹음을 넣으면 실제 값으로 바뀝니다.' : '') }));
     d.appendChild(keyStepper(ck, setK, 'oct-' + s.id));
     if (P) {
-      var f = fit(P, s.lo, s.hi, shift, s.sus), why = '';
+      var f = fit(hiOnly(P, sr), sr.lo, sr.hi, shift, s.sus), why = '';
       if (f.v === 'easy') why = '내 편한 음역 안에 들어옵니다.';
       else { var parts = []; if (f.hc) parts.push('고음이 편한 음역보다 ' + f.hc + '반음 높음'); if (f.lc) parts.push('저음이 ' + f.lc + '반음 낮음'); why = parts.join(', ') + (f.v === 'ok' ? '. 한계 안이라 컨디션이 좋으면 됩니다.' : '. 한계를 넘습니다.'); }
       d.appendChild(h('p', null, h('span', { class: 'verdict ' + f.v, text: keyLabel(ck.k, ck.o) + ' → ' + RLAB[f.v] }), ' ', h('span', { class: 'small mute', text: why })));
@@ -417,47 +428,114 @@ function addFromOther(s) {
   saveSong({ id: uuid(), t: s.t, a: s.a || '', tj: s.tj || '', ky: s.ky || '', r: '', lo: s.lo, hi: s.hi, sus: !!s.sus, k: null, o: 0 });
   render(); toast('내 곡에 담았습니다.');
 }
+function artistHit(mineArtists, a) {
+  a = String(a || '').toLowerCase().replace(/\s+/g, ''); if (!a) return false;
+  for (var i = 0; i < mineArtists.length; i++) { var m = mineArtists[i]; if (m && (a.indexOf(m) >= 0 || m.indexOf(a) >= 0)) return true; }
+  return false;
+}
 function viewReco() {
   var P = prof(), box = h('div', { class: 'stack' });
-  box.appendChild(h('h2', { text: '내 음역으로 부를 수 있는 곡' }));
-  if (!P) { box.appendChild(h('div', { class: 'notice' }, '추천은 내 음역이 있어야 나옵니다. ', h('a', { href: '#range', text: '내 음역 탭' }), '에서 내 노래 녹음을 넣어 주세요.')); return box; }
-  var mine = {}, pool = [], seen = {};
-  // 가수를 안 적은 내 곡은 제목만으로도 같은 곡으로 본다. 이미 부른 곡(부른 키가 있는 곡)은 추천 후보에서 뺀다.
-  S.songs.forEach(function (s) { mine[normKey(s.t, s.a)] = 1; if (!s.a) mine['T:' + normKey(s.t, '')] = 1; if (!s.r && s.k == null) pool.push({ s: s, who: null }); });
+  box.appendChild(h('h2', { text: '내 음역에 맞는 곡' }));
+  if (!P) { box.appendChild(h('div', { class: 'notice' }, '추천은 내 음역이 있어야 나옵니다. ', h('a', { href: '#range', text: '내 음역 탭' }), '에서 애창곡을 넣어 주세요.')); return box; }
+  var mine = {}, arts = [], pool = [], seen = {};
+  S.songs.forEach(function (s) {
+    if (s.a) arts.push(s.a.toLowerCase().replace(/\s+/g, ''));
+    if (!s.r && s.k == null) { var R = songRange(s); pool.push({ t: s.t, a: s.a, R: R, sus: s.sus, id: s.id, who: [], src: 'mine' }); }
+    mine[titleKey(s.t)] = 1;
+  });
+  // 지인들이 넣은 곡: 실제 기록이 있으면 그 음역을 쓴다
   friendLists().forEach(function (f) { f.songs.forEach(function (s) {
-    var k = normKey(s.t, s.a); if (!s.t || mine[k] || mine['T:' + normKey(s.t, '')]) return;
-    if (seen[k]) { if (seen[k].who.indexOf(f.nick) < 0) seen[k].who.push(f.nick); if (seen[k].s.lo == null && s.lo != null) seen[k].s = s; return; }
-    seen[k] = { s: s, who: [f.nick] }; pool.push(seen[k]);
+    var k = titleKey(s.t); if (!s.t || mine[k]) return;
+    var R = songRange(s), e = seen[k];
+    if (!e) { e = seen[k] = { t: s.t, a: s.a, R: R, sus: s.sus, who: [], raw: s, src: 'friend' }; pool.push(e); }
+    else if (R && (!e.R || (e.R.est && !R.est))) { e.R = R; e.raw = s; }
+    if (e.who.indexOf(f.nick) < 0) e.who.push(f.nick);
   }); });
-  (window.AECHANG_CATALOG || []).forEach(function (cs) {
-    var k = normKey(cs.t, cs.a); if (mine[k] || mine['T:' + normKey(cs.t, '')]) return;
-    if (seen[k]) { if (seen[k].s.lo != null) return; }
-    var e = { s: { t: cs.t, a: cs.a, tj: '', ky: '', lo: cs.hi - 15, hi: cs.hi, sus: false }, who: seen[k] ? seen[k].who : null, cat: true };
-    if (seen[k]) pool[pool.indexOf(seen[k])] = e; else pool.push(e); seen[k] = e;
+  CAT.forEach(function (c) {
+    var k = titleKey(c.t); if (mine[k]) return;
+    var e = seen[k];
+    if (e) { if (!e.R) { e.R = { lo: c.hi - 15, hi: c.hi, est: true }; e.cat = true; } if (!e.a) e.a = c.a; return; }
+    e = seen[k] = { t: c.t, a: c.a, R: { lo: c.hi - 15, hi: c.hi, est: true }, who: [], cat: true, fal: c.fal, src: 'cat' }; pool.push(e);
   });
-  var G = { easy: [], ok: [], hard: [], none: [] };
-  pool.forEach(function (p) { var s = p.s; if (s.lo == null || s.hi == null) { G.none.push(p); return; } p.b = bestKey(P, s.lo, s.hi, s.sus); G[p.b.v].push(p); });
-  ['easy', 'ok', 'hard'].forEach(function (v) { G[v].sort(function (a, b) { return a.b.cost - b.b.cost; }); });
-  if (!pool.length) { box.appendChild(h('p', { class: 'mute', text: '추천할 후보가 아직 없습니다. 부르고 싶은 곡을 "안 불러봄"으로 추가하거나, 지인이 가입해 곡을 넣으면 여기에 나옵니다.' })); return box; }
-  [['easy', '편하게 부를 수 있는 곡'], ['ok', '컨디션 좋으면 되는 곡'], ['hard', '키를 바꿔도 무리인 곡'], ['none', '음역 정보가 없어 판단하지 못한 곡']].forEach(function (sec) {
-    var arr = G[sec[0]]; if (!arr.length) return;
-    box.appendChild(h('h3', { style: 'margin-top:8px', text: sec[1] + ' ' + arr.length }));
-    var list = h('div', { class: 'book' });
-    arr.slice(0, 100).forEach(function (p) {
-      var s = p.s;
-      list.appendChild(h('div', { class: 'song' }, h('div', { class: 'song-head', style: 'cursor:default' },
-        h('div', { class: 'nums' }, h('span', null, h('i', { text: 'TJ' }), s.tj || '-'), h('span', null, h('i', { text: 'KY' }), s.ky || '-')),
-        h('div', { class: 'ttl' }, h('strong', { text: s.t }), h('span', { text: (s.a || '') + (p.who ? ' · ' + p.who.join(', ') + '님 리스트' : '') + (p.cat ? ' · 최고음 ' + noteKo(s.hi) : '') }), p.cat ? h('span', { class: 'tagc', text: '기본 목록 · 조사값' }) : null),
-        h('div', { class: 'side' },
-          p.b ? h('span', { class: 'pill ' + p.b.v, text: keyLabel(p.b.k, p.b.o) }) : h('span', { class: 'pill none', text: '음역 모름' }),
-          (p.who || p.cat) ? h('button', { class: 'btn sm', text: '내 곡에 담기', on: { click: function () { addFromOther(s); } } })
-                : h('button', { class: 'btn sm', text: '열기', on: { click: function () { V.open = s.id; V.filter = 'all'; V.q = ''; location.hash = '#songs'; } } })))));
+  var G = { same: [], shift: [], dare: [], hard: [], none: [] };
+  pool.forEach(function (p) {
+    if (!p.R) { if (p.src !== 'cat') G.none.push(p); return; }
+    p.b = bestFor(P, p.R, p.sus); p.fav = artistHit(arts, p.a);
+    // 원키 그대로 불렀을 때를 기준으로 나눈다
+    var v0 = fit(hiOnly(P, p.R), p.R.lo, p.R.hi, 0, p.sus).v;
+    if (v0 === 'easy') G.same.push(p); else if (v0 === 'ok') G.dare.push(p); else if (p.b.v !== 'hard') G.shift.push(p); else G.hard.push(p);
+  });
+  function rank(a, b) { return (b.who.length - a.who.length) || ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || (a.b ? a.b.cost - b.b.cost : 0) || String(a.t).localeCompare(String(b.t), 'ko'); }
+  var q = h('input', { type: 'search', id: 'rq', placeholder: '제목이나 가수로 추천 안에서 찾기', value: V.rq || '', 'aria-label': '추천 곡에서 찾기', on: { input: function () { V.rq = q.value; fill(); } } });
+  box.appendChild(h('p', { class: 'small mute', text: '편한 최고음 ' + noteKo(P.ch) + ', 한계 ' + noteKo(P.lh) + ' 기준입니다. 지인이 넣은 곡과 내 애창곡 가수의 곡을 먼저 보여 줍니다.' }));
+  box.appendChild(q);
+  var out = h('div', { class: 'stack' }); box.appendChild(out);
+  V.more = V.more || {};
+  function fill() {
+    out.textContent = '';
+    var qq = (V.rq || '').toLowerCase().replace(/\s+/g, ''), any = false;
+    [['same', '원키로 편하게 부를 곡'], ['dare', '원키로 살짝 도전할 곡'], ['shift', '키를 조절하면 되는 곡'], ['hard', '지금은 무리인 곡'], ['none', '최고음 정보가 없는 곡']].forEach(function (sec) {
+      var arr = G[sec[0]].filter(function (p) { return !qq || (String(p.t) + String(p.a || '')).toLowerCase().replace(/\s+/g, '').indexOf(qq) >= 0; });
+      if (!arr.length) return; any = true; arr.sort(rank);
+      var lim = V.more[sec[0]] || 20;
+      out.appendChild(h('h3', { style: 'margin-top:8px', text: sec[1] + ' ' + arr.length }));
+      var list = h('div', { class: 'book' });
+      arr.slice(0, lim).forEach(function (p) {
+        var tags = [];
+        if (p.who.length) tags.push(p.who.slice(0, 2).join(', ') + '님' + (p.who.length > 2 ? ' 외 ' + (p.who.length - 2) + '명' : ''));
+        if (p.cat) tags.push('기본 목록'); if (p.fal) tags.push('가성 최고음'); if (p.fav) tags.push('내 애창곡 가수');
+        list.appendChild(h('div', { class: 'song' }, h('div', { class: 'song-head', style: 'cursor:default' },
+          h('div', { class: 'nums' }, h('span', null, h('i', { text: '최고음' })), h('span', { text: p.R ? noteKo(p.R.hi).replace('옥타브', '옥') : '-' })),
+          h('div', { class: 'ttl' }, h('strong', { text: String(p.t) }), h('span', { text: String(p.a || '') }), tags.length ? h('span', { class: 'tagc', text: tags.join(' · ') }) : null),
+          h('div', { class: 'side' },
+            p.b ? h('span', { class: 'pill ' + p.b.v, text: (sec[0] === 'same' ? '원키' : sec[0] === 'dare' ? '편하려면 ' + keyLabel(p.b.k, p.b.o) : keyLabel(p.b.k, p.b.o)) }) : h('span', { class: 'pill none', text: '정보 없음' }),
+            p.src === 'mine' ? h('button', { class: 'btn sm', text: '열기', on: { click: function () { V.open = p.id; V.filter = 'all'; V.q = ''; location.hash = '#songs'; } } })
+              : h('button', { class: 'btn sm', text: '부르고 싶은 곡에 담기', on: { click: function () {
+                  var raw = p.raw || {};
+                  saveSong({ id: uuid(), t: String(p.t), a: String(p.a || ''), tj: String(raw.tj || ''), ky: String(raw.ky || ''), r: '', lo: (p.R && !p.R.est) ? p.R.lo : null, hi: p.R ? p.R.hi : null, sus: !!p.sus, k: null, o: 0 });
+                  render(); toast('담았습니다. 내 곡에서 볼 수 있습니다.'); } } })))));
+      });
+      out.appendChild(list);
+      if (arr.length > lim) out.appendChild(h('button', { class: 'btn sm', text: '더 보기 (' + (arr.length - lim) + '곡 남음)', on: { click: function () { V.more[sec[0]] = lim + 30; fill(); } } }));
     });
-    box.appendChild(list);
-  });
-  box.appendChild(h('p', { class: 'small mute', text: '판정은 곡의 최저음·최고음과 내 음역을 비교한 결과입니다. 호흡, 빠르기, 가성 여부는 아직 반영하지 않습니다.' }));
+    if (!any) out.appendChild(h('p', { class: 'small', style: 'background:rgba(27,53,102,.34);color:#fff;border-radius:14px;padding:8px 14px', text: '조건에 맞는 곡이 없습니다.' }));
+  }
+  fill();
+  box.appendChild(h('p', { class: 'small mute', text: '판정은 곡의 최고음과 내 음역을 비교한 결과입니다. 호흡, 빠르기, 가성 여부는 녹음 기록이 쌓이면 반영합니다. "기본 목록" 곡의 최저음은 추정값입니다.' }));
   if (window.AECHANG_CATALOG_SOURCE) box.appendChild(h('p', { class: 'small mute', text: window.AECHANG_CATALOG_SOURCE }));
   return box;
+}
+
+/* ---- 애창곡 넣기 (녹음 없이) ---- */
+function favCard() {
+  var c = h('div', { class: 'card stack' }), favs = sungSongs();
+  c.appendChild(h('h3', { text: '애창곡 넣기' }));
+  c.appendChild(h('p', { class: 'small mute', text: '평소 노래방에서 부르는 곡을 찾아 넣어 주세요. 3곡 이상 넣으면 내 음역이 꽤 맞게 나옵니다.' }));
+  var res = h('div', { class: 'suggest' });
+  var inp = h('input', { type: 'search', id: 'fav-q', placeholder: '곡 제목이나 가수', autocomplete: 'off', 'aria-label': '애창곡 찾기', on: { input: fill } });
+  c.appendChild(inp); c.appendChild(res);
+  function add(o, msg) { saveSong(o); inp.value = ''; render(); toast(msg); }
+  function fill() {
+    res.textContent = '';
+    var q = inp.value.trim(); if (!q) return;
+    var have = {}; S.songs.forEach(function (s) { have[titleKey(s.t)] = 1; });
+    var qq = q.toLowerCase().replace(/\s+/g, ''), list = [], used = {};
+    S.others.forEach(function (x) { var k = titleKey(x.t); if (used[k] || x.hi == null) return; if ((x.t + (x.a || '')).toLowerCase().replace(/\s+/g, '').indexOf(qq) >= 0) { used[k] = 1; list.push({ t: x.t, a: x.a, hi: x.hi, lo: x.lo, tj: x.tj, ky: x.ky, src: '지인 기록' }); } });
+    catSearch(q, 8).forEach(function (x) { var k = titleKey(x.t); if (used[k]) return; used[k] = 1; list.push({ t: x.t, a: x.a, hi: x.hi, lo: null, src: '기본 목록' }); });
+    list.slice(0, 8).forEach(function (x) {
+      var dup = have[titleKey(x.t)];
+      res.appendChild(h('button', { class: 'btn sm', type: 'button', disabled: dup, text: (dup ? '이미 있음: ' : '추가: ') + x.t + ' · ' + x.a + ' · 최고음 ' + noteKo(x.hi).replace('옥타브', '옥'), on: { click: function () {
+        add({ id: uuid(), t: x.t, a: x.a || '', tj: x.tj || '', ky: x.ky || '', r: '', lo: x.lo == null ? null : x.lo, hi: x.hi, sus: false, k: 0, o: 0 }, '애창곡에 넣었습니다. 원키로 부르는 것으로 넣었으니, 키를 바꿔 부르면 내 곡에서 고쳐 주세요.');
+      } } }));
+    });
+    if (!have[titleKey(q)]) res.appendChild(h('button', { class: 'btn sm', type: 'button', text: '목록에 없는 곡으로 추가: ' + q, on: { click: function () {
+      add({ id: uuid(), t: q, a: '', tj: '', ky: '', r: '', lo: null, hi: null, sus: false, k: null, o: 0 }, '넣었습니다. 이 곡은 최고음 정보가 없어 음역 계산에는 빠집니다. 녹음을 넣거나 내 곡에서 최고음을 고르면 반영됩니다.');
+    } } }));
+  }
+  if (favs.length) c.appendChild(h('p', { class: 'small' }, h('strong', { text: '음역 계산에 쓰는 곡 ' + favs.length + '곡: ' }), favs.slice(0, 12).map(function (s) { return s.t; }).join(', ') + (favs.length > 12 ? ' 외' : '')));
+  var noinfo = S.songs.filter(function (s) { return s.hi == null; }).length;
+  if (noinfo) c.appendChild(h('p', { class: 'small mute', text: '최고음 정보가 없는 곡 ' + noinfo + '곡은 계산에서 빠져 있습니다.' }));
+  return c;
 }
 
 /* ---- 내 음역 ---- */
@@ -495,11 +573,11 @@ function startUpload(files) {
 }
 function uploadCard() {
   var c = h('div', { class: 'card stack' }), U = V.up;
-  c.appendChild(h('h3', { text: '내 노래 녹음 넣기' }));
+  c.appendChild(h('h3', { text: '더 정확하게: 내 노래 녹음 넣기' }));
   if (!U) {
     var inp = h('input', { type: 'file', id: 'up-files', accept: 'audio/*,.m4a,.mp3,.wav,.aac,.ogg', multiple: true, style: 'display:none', on: { change: function () { startUpload(inp.files); } } });
     c.appendChild(h('div', { class: 'drop stack' },
-      h('p', { style: 'margin:0', text: '노래방에서 녹음한 파일을 여러 개 골라 주세요. 많을수록 정확합니다.' }),
+      h('p', { style: 'margin:0', text: '노래방에서 녹음한 파일이 있으면 넣어 주세요. 목록의 값 대신 실제로 낸 음으로 계산합니다.' }),
       h('div', null, h('button', { class: 'btn pri', type: 'button', text: '녹음 파일 고르기', on: { click: function () { inp.click(); } } })), inp));
     c.appendChild(h('p', { class: 'small mute', text: '파일은 휴대폰 안에서만 분석하고 어디에도 올리지 않습니다. 음높이 숫자만 저장합니다. 한 곡에 10~30초쯤 걸립니다.' }));
     return c;
@@ -542,7 +620,7 @@ function uploadCard() {
 }
 
 /* ---- 내 음역 ---- */
-function sungSongs() { return S.songs.filter(function (s) { return s.lo != null && s.hi != null && s.r !== 'hard' && (s.k != null || s.r === 'easy' || s.r === 'ok'); }); }
+function sungSongs() { return S.songs.filter(function (s) { return s.hi != null && s.r !== 'hard' && (s.k != null || s.r === 'easy' || s.r === 'ok'); }); }
 function viewRange() {
   var box = h('div', { class: 'stack' }), P = manualProfile(), D = deriveProfile(S.songs), E = prof(), n = sungSongs().length;
   box.appendChild(h('h2', { text: '내 음역' }));
@@ -552,10 +630,11 @@ function viewRange() {
     card.appendChild(strip(E, null, 0)); card.appendChild(legend());
     card.appendChild(h('p', null, h('strong', { text: '편한 음역 ' }), noteKo(E.cl) + ' ~ ' + noteKo(E.ch)));
     card.appendChild(h('p', null, h('strong', { text: '한계 음역 ' }), noteKo(E.ll) + ' ~ ' + noteKo(E.lh)));
-    card.appendChild(h('p', { class: 'small mute', text: '부른 기록 ' + n + '곡에서 계산했습니다. 곡들의 가운데 값을 편한 음역으로, 가장 낮은 음과 높은 음을 한계로 봅니다. 내 곡에서 "편함"이나 "무리"를 표시하면 더 정확해집니다.' }));
+    card.appendChild(h('p', { class: 'small mute', text: '애창곡과 부른 기록 ' + n + '곡에서 계산했습니다. 곡들의 가운데 값을 편한 음역으로, 가장 높은 음을 한계로 봅니다.' + (E.lowEst ? ' 낮은 쪽은 추정값이고, 녹음을 넣으면 실제 값으로 바뀝니다.' : '') + ' 내 곡에서 "편함"이나 "무리"를 표시하면 더 정확해집니다.' }));
     card.appendChild(h('div', null, h('a', { class: 'btn pri', href: '#reco', style: 'display:inline-block;text-decoration:none', text: '내 음역에 맞는 곡 보기' })));
-  } else card.appendChild(h('p', { class: 'mute', text: '아직 음역이 없습니다. 아래에 내 노래 녹음을 넣으면 자동으로 계산합니다.' }));
+  } else card.appendChild(h('p', { class: 'mute', text: '아직 음역이 없습니다. 아래에서 애창곡을 넣으면 자동으로 계산합니다.' }));
   box.appendChild(card);
+  box.appendChild(favCard());
   box.appendChild(uploadCard());
 
   var more = h('details', { class: 'card' });
@@ -623,7 +702,7 @@ function viewFriends() {
     c.appendChild(h('summary', null, h('strong', { text: f.nick }), h('span', { class: 'small mute', text: '  ' + f.songs.length + '곡 · 겹치는 곡 ' + both + (ov == null ? '' : ' · 편한 음역 겹침 ' + ov + '%') })));
     var list = h('div', { class: 'stack', style: 'margin-top:10px' });
     f.songs.slice(0, 300).forEach(function (s) {
-      var b = (P && s.lo != null && s.hi != null) ? bestKey(P, s.lo, s.hi, s.sus) : null, have = mine[normKey(s.t, s.a)];
+      var R1 = songRange(s), b = (P && R1) ? bestFor(P, R1, s.sus) : null, have = mine[normKey(s.t, s.a)];
       list.appendChild(h('div', { class: 'row', style: 'justify-content:space-between;border-top:1px solid var(--line);padding-top:6px' },
         h('div', { style: 'min-width:0;flex:1' }, h('strong', { text: s.t }), h('div', { class: 'small mute', text: (s.a || '') + ' · TJ ' + (s.tj || '-') + ' · KY ' + (s.ky || '-') })),
         h('div', { class: 'side' }, h('span', { class: 'small mute', text: f.nick + ': ' + RLAB[s.r || ''] }),

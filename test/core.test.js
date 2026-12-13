@@ -45,4 +45,12 @@ assert.strictEqual(c.deriveProfile([{ r: 'hard', lo: 50, hi: 80, k: 0 }]), null)
   const A = new c.RecAnalyzer(x, sr); while (!A.step(50)) { } const R = A.result();
   assert.ok(R, 'no result'); assert.ok(Math.abs(R.lo - 50) <= 1 && Math.abs(R.hi - 62) <= 1, 'got ' + R.lo + '~' + R.hi);
 })();
+// 애창곡만 넣은 경우: 최고음만 아는 곡들 → 높은 쪽은 계산, 낮은 쪽은 추정
+const fav = c.deriveProfile([{ r: '', lo: null, hi: 69, k: 0 }, { r: '', lo: null, hi: 70, k: 0 }, { r: '', lo: null, hi: 71, k: -2 }]);
+assert.deepStrictEqual([fav.ch, fav.lh, fav.lowEst], [69, 70, true]);
+assert.deepStrictEqual(c.songRange({ lo: null, hi: 70 }), { lo: 55, hi: 70, est: true });
+assert.strictEqual(c.songRange({ lo: null, hi: null }), null);
+// 녹음으로 잰 곡이 하나라도 있으면 낮은 쪽은 그 값을 쓴다
+const mix = c.unionProfile(null, c.deriveProfile([{ r: '', lo: null, hi: 70, k: 0 }, { r: '', lo: 50, hi: 68, k: 0 }]));
+assert.strictEqual(mix.cl, 50); assert.ok(!mix.lowEst);
 console.log('core tests OK');
