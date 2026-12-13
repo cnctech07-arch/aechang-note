@@ -332,14 +332,18 @@ function startMeter() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('이 브라우저에서는 마이크를 쓸 수 없습니다.'); return; }
   navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
     var ctx = new (window.AudioContext || window.webkitAudioContext)();
-    var src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
+    var src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 2048;
+    // 목소리 대역(300~3400Hz)만 남겨 반주의 베이스와 높은 잡음을 줄인다
+    var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 300; hp.Q.value = 0.707;
+    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = 0.707;
+    src.connect(hp); hp.connect(lp); lp.connect(an);
     var buf = new Float32Array(2048), meter = new RangeMeter(), last = performance.now(), t0 = last;
     MIC = { stream: stream, ctx: ctx, meter: meter, lock: null };
     if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (MIC) MIC.lock = l; else l.release(); }).catch(function () {});
     MIC.timer = setInterval(function () {
       var now = performance.now(), dt = Math.min(0.2, (now - last) / 1000); last = now;
       an.getFloatTimeDomainData(buf);
-      var p = detectPitch(buf, ctx.sampleRate), midi = (p && p.clarity >= 0.88) ? hzToMidi(p.f) : null;
+      var p = detectPitch(buf, ctx.sampleRate, 0.97), midi = (p && p.clarity >= 0.8) ? hzToMidi(p.f) : null;
       meter.add(midi, dt);
       var lv = $('m-live'), el = $('m-time');
       if (lv) lv.textContent = midi == null ? '…' : noteKo(Math.round(midi));
@@ -375,10 +379,17 @@ function meterView() {
       c.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn pri', text: '다시 재기', on: { click: function () { M.state = 'ready'; render(); } } }), h('button', { class: 'btn', text: '닫기', on: { click: function () { V.meter = null; render(); } } })));
       return c;
     }
-    var sung = { lo: R.lo, hi: R.hi };
-    c.appendChild(strip(prof(), sung, 0));
-    c.appendChild(h('p', null, h('strong', { text: '부른 음역 ' }), noteKo(R.lo) + ' ~ ' + noteKo(R.hi)));
-    c.appendChild(h('p', { class: 'small mute', text: keyLabel(M.k, M.o) + '로 불렀으므로 원키 기준 곡 음역은 ' + noteKo(R.lo - shift) + ' ~ ' + noteKo(R.hi - shift) + '입니다. 노래 소리 ' + Math.round(R.total) + '초에서 계산했습니다.' }));
+    if (M.elo == null) { M.elo = R.lo; M.ehi = R.hi; }
+    c.appendChild(strip(prof(), { lo: M.elo, hi: M.ehi }, 0));
+    c.appendChild(h('p', null, h('strong', { text: '부른 음역 ' }), noteKo(M.elo) + ' ~ ' + noteKo(M.ehi)));
+    var pl = noteSelect('m-lo', M.elo), ph = noteSelect('m-hi', M.ehi);
+    pl.firstChild.addEventListener('change', function (e) { M.elo = Math.min(+e.target.value, M.ehi); render(); });
+    ph.firstChild.addEventListener('change', function (e) { M.ehi = Math.max(+e.target.value, M.elo); render(); });
+    c.appendChild(h('div', { class: 'grid2' },
+      h('div', { class: 'field' }, h('label', { for: 'm-lo', text: '부른 최저음 (추정)' }), pl),
+      h('div', { class: 'field' }, h('label', { for: 'm-hi', text: '부른 최고음' }), ph)));
+    c.appendChild(h('p', { class: 'small mute', text: '최고음은 비교적 정확하지만, 최저음은 반주 소리 때문에 추정값입니다. 다르다고 느끼면 고쳐 주세요. ' + keyLabel(M.k, M.o) + '로 불렀으므로 원키 기준 곡 음역은 ' + noteKo(M.elo - shift) + ' ~ ' + noteKo(M.ehi - shift) + '입니다.' }));
+    R = { lo: M.elo, hi: M.ehi, total: R.total };
     var keep = h('input', { type: 'checkbox', id: 'm-keep', checked: s.lo == null || s.hi == null });
     c.appendChild(h('label', { class: 'switch' }, keep, s.lo == null ? '이 값을 곡 음역으로 저장' : '곡 음역을 이 값으로 바꾸기 (지금: ' + noteKo(s.lo) + ' ~ ' + noteKo(s.hi) + ')'));
     c.appendChild(h('h3', { text: '불러 보니 어땠나요?' }));
@@ -391,7 +402,7 @@ function meterView() {
       } } }));
     });
     c.appendChild(row);
-    c.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn sm', text: '다시 재기', on: { click: function () { M.state = 'ready'; render(); } } }), h('button', { class: 'btn sm', text: '저장하지 않고 닫기', on: { click: function () { V.meter = null; render(); } } })));
+    c.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn sm', text: '다시 재기', on: { click: function () { M.state = 'ready'; M.elo = null; render(); } } }), h('button', { class: 'btn sm', text: '저장하지 않고 닫기', on: { click: function () { V.meter = null; render(); } } })));
   }
   return c;
 }

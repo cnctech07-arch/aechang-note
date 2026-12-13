@@ -55,7 +55,8 @@ function unionProfile(a,b){
   return {cl:cl,ch:ch,ll:Math.min(a.ll,b.ll,cl),lh:Math.max(a.lh,b.lh,ch)};
 }
 /* ---- 음높이 감지 (McLeod 방식 정규화 자기상관) ---- */
-function detectPitch(buf,sr){
+function detectPitch(buf,sr,key){
+  key=key||0.93;
   var n=buf.length,i,rms=0;
   for(i=0;i<n;i++)rms+=buf[i]*buf[i];
   rms=Math.sqrt(rms/n); if(rms<0.012)return null;
@@ -73,7 +74,7 @@ function detectPitch(buf,sr){
   }
   if(!peaks.length||maxv<0.5)return null;
   for(i=0;i<peaks.length;i++){tau=peaks[i];
-    if(nsdf[tau]>=0.93*maxv){
+    if(nsdf[tau]>=key*maxv){
       var a=nsdf[tau-1],b=nsdf[tau],c=nsdf[tau+1],d=a-2*b+c,shift=d?0.5*(a-c)/d:0;
       return {f:sr/(tau+shift),clarity:b,rms:rms};
     }}
@@ -89,15 +90,29 @@ RangeMeter.prototype.add=function(midi,dt){
     if(this.run>=0.14){var add=before<0.14?this.run:dt;this.hist[m]=(this.hist[m]||0)+add;this.total+=add}}
   else{this.cur=m;this.run=dt}
 };
+/* 가장 많이 부른 음에서 위아래로 끊기지 않고 이어진 덩어리만 음역으로 본다.
+   떨어져 있는 높은 쪽(한 옥타브 위로 잘못 잡힌 값)과 낮은 쪽(반주 베이스)은 버린다.
+   낮은 쪽은 최고음에서 19반음(한 옥타브 반) 아래까지만 인정한다. */
 RangeMeter.prototype.result=function(){
-  var ks=Object.keys(this.hist).map(Number).sort(function(a,b){return a-b}),self=this;
-  ks=ks.filter(function(m){return self.hist[m]>=0.3});
-  var tot=ks.reduce(function(s,m){return s+self.hist[m]},0);
-  if(tot<6||ks.length<3)return null;
-  var cut=tot*0.02,acc=0,lo=ks[0],hi=ks[ks.length-1],i;
-  for(i=0;i<ks.length;i++){acc+=this.hist[ks[i]];if(acc>cut){lo=ks[i];break}}
-  acc=0;for(i=ks.length-1;i>=0;i--){acc+=this.hist[ks[i]];if(acc>cut){hi=ks[i];break}}
-  return {lo:lo,hi:hi,total:tot};
+  var hist=this.hist,ks=Object.keys(hist).map(Number),m,i;
+  function H(x){return hist[x]||0}
+  if(!ks.length)return null;
+  var mode=ks[0],best=-1;
+  for(i=0;i<ks.length;i++){var v=H(ks[i]-1)+H(ks[i])+H(ks[i]+1);if(v>best){best=v;mode=ks[i]}}
+  var top=mode,bot=mode,gap=0;
+  for(m=mode+1;m<=95;m++){if(H(m)>=0.3){top=m;gap=0}else if(++gap>=4)break}
+  gap=0;
+  for(m=mode-1;m>=30;m--){if(H(m)>=0.3){bot=m;gap=0}else if(++gap>=4)break}
+  var tot=0;for(m=bot;m<=top;m++)tot+=H(m);
+  if(tot<6)return null;
+  var acc=0,hi=top;
+  for(m=top;m>=bot;m--){acc+=H(m);if(acc>=Math.max(0.7,tot*0.012)){hi=m;break}}
+  bot=Math.max(bot,hi-19);
+  var t2=0;for(m=bot;m<=hi;m++)t2+=H(m);
+  acc=0;var lo=bot;
+  for(m=bot;m<=hi;m++){acc+=H(m);if(acc>=t2*0.03){lo=m;break}}
+  if(hi-lo<2)return null;
+  return {lo:lo,hi:hi,total:t2};
 };
 if(typeof module!=='undefined')module.exports={noteKo:noteKo,noteIntl:noteIntl,fit:fit,bestKey:bestKey,deriveProfile:deriveProfile,keyLabel:keyLabel,normKey:normKey,encodeShare:encodeShare,decodeShare:decodeShare,rangeOverlap:rangeOverlap,unionProfile:unionProfile,detectPitch:detectPitch,hzToMidi:hzToMidi,RangeMeter:RangeMeter};
 

@@ -24,4 +24,10 @@ for (let rep = 0; rep < 3; rep++) for (let m = 50; m <= 62; m++) for (let i = 0;
 M.add(70, 0.05); M.add(70, 0.05); M.add(null, 0.05);
 const R = M.result(); assert.deepStrictEqual([R.lo, R.hi], [50, 62]);
 assert.strictEqual(new c.RangeMeter().result(), null);
+// 실제 노래방 녹음에서 나온 모양: 본 음역(50~67) + 반주 베이스(39~44) + 한 옥타브 위 헛값(74~78)
+const K = new c.RangeMeter();
+function put(m, sec) { for (let i = 0; i < Math.round(sec / 0.05); i++) K.add(m, 0.05); K.add(null, 0.05); }
+for (let m = 50; m <= 67; m++) put(m, m >= 62 ? 5 : 2);
+[39, 40, 43, 44].forEach(m => put(m, 6)); [74, 76, 78].forEach(m => put(m, 1.5));
+const KR = K.result(); assert.deepStrictEqual([KR.lo, KR.hi], [50, 67]);
 console.log('core tests OK');
