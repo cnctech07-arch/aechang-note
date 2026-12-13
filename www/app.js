@@ -25,7 +25,7 @@ function toRow(s) { return { id: s.id, user_id: S.user.id, title: s.t, artist: s
 function sortSongs() { S.songs.sort(function (a, b) { return (a.t || '').localeCompare(b.t || '', 'ko'); }); }
 function saveCache() { try { localStorage.setItem(CK, JSON.stringify({ uid: S.user.id, me: S.me, songs: S.songs })); } catch (e) {} }
 function loadCache() { try { var o = JSON.parse(localStorage.getItem(CK) || 'null'); if (o && o.uid === S.user.id) { S.me = o.me; S.songs = o.songs || []; } } catch (e) {} }
-var CAT = (window.AECHANG_CATALOG || []).map(function (r) { return { a: r[0], t: r[1], hi: r[2], fh: r[3] || null, fal: !!r[4], n: (r[1] + ' ' + r[0]).toLowerCase().replace(/\s+/g, '') }; });
+var CAT = (window.AECHANG_CATALOG || []).map(function (r) { return { a: r[0], t: r[1], hi: r[2], fh: r[3] || null, fal: !!r[4], lo: r[5] || null, fem: !!r[6], n: (r[1] + ' ' + r[0]).toLowerCase().replace(/\s+/g, '') }; });
 function catSearch(q, max) {
   q = String(q || '').toLowerCase().replace(/\s+/g, ''); if (q.length < 1) return [];
   var a = [], b = [];
@@ -454,8 +454,9 @@ function viewReco() {
   CAT.forEach(function (c) {
     var k = titleKey(c.t); if (mine[k]) return;
     var e = seen[k];
-    if (e) { if (!e.R) { e.R = { lo: c.hi - 15, hi: c.hi, est: true }; e.cat = true; } if (!e.a) e.a = c.a; return; }
-    e = seen[k] = { t: c.t, a: c.a, R: { lo: c.hi - 15, hi: c.hi, est: true }, who: [], cat: true, fal: c.fal, src: 'cat' }; pool.push(e);
+    var CR = songRange(c);
+    if (e) { if (!e.R) { e.R = CR; e.cat = true; } if (!e.a) e.a = c.a; return; }
+    e = seen[k] = { t: c.t, a: c.a, R: CR, who: [], cat: true, fal: c.fal, fem: c.fem, src: 'cat' }; pool.push(e);
   });
   var G = { same: [], shift: [], dare: [], hard: [], none: [] };
   pool.forEach(function (p) {
@@ -483,7 +484,7 @@ function viewReco() {
       arr.slice(0, lim).forEach(function (p) {
         var tags = [];
         if (p.who.length) tags.push(p.who.slice(0, 2).join(', ') + '님' + (p.who.length > 2 ? ' 외 ' + (p.who.length - 2) + '명' : ''));
-        if (p.cat) tags.push('기본 목록'); if (p.fal) tags.push('가성 최고음'); if (p.fav) tags.push('내 애창곡 가수');
+        if (p.cat) tags.push('기본 목록'); if (p.fem) tags.push('여성 곡'); if (p.fal) tags.push('가성 최고음'); if (p.fav) tags.push('내 애창곡 가수');
         list.appendChild(h('div', { class: 'song' }, h('div', { class: 'song-head', style: 'cursor:default' },
           h('div', { class: 'nums' }, h('span', null, h('i', { text: '최고음' })), h('span', { text: p.R ? noteKo(p.R.hi).replace('옥타브', '옥') : '-' })),
           h('div', { class: 'ttl' }, h('strong', { text: String(p.t) }), h('span', { text: String(p.a || '') }), tags.length ? h('span', { class: 'tagc', text: tags.join(' · ') }) : null),
@@ -501,7 +502,7 @@ function viewReco() {
     if (!any) out.appendChild(h('p', { class: 'small', style: 'background:rgba(27,53,102,.34);color:#fff;border-radius:14px;padding:8px 14px', text: '조건에 맞는 곡이 없습니다.' }));
   }
   fill();
-  box.appendChild(h('p', { class: 'small mute', text: '판정은 곡의 최고음과 내 음역을 비교한 결과입니다. 호흡, 빠르기, 가성 여부는 녹음 기록이 쌓이면 반영합니다. "기본 목록" 곡의 최저음은 추정값입니다.' }));
+  box.appendChild(h('p', { class: 'small mute', text: '판정은 곡의 음역과 내 음역을 비교한 결과입니다. 호흡, 빠르기, 가성 여부는 녹음 기록이 쌓이면 반영합니다. 최저음을 모르는 곡은 최고음만 비교합니다.' }));
   if (window.AECHANG_CATALOG_SOURCE) box.appendChild(h('p', { class: 'small mute', text: window.AECHANG_CATALOG_SOURCE }));
   return box;
 }
@@ -521,7 +522,7 @@ function favCard() {
     var have = {}; S.songs.forEach(function (s) { have[titleKey(s.t)] = 1; });
     var qq = q.toLowerCase().replace(/\s+/g, ''), list = [], used = {};
     S.others.forEach(function (x) { var k = titleKey(x.t); if (used[k] || x.hi == null) return; if ((x.t + (x.a || '')).toLowerCase().replace(/\s+/g, '').indexOf(qq) >= 0) { used[k] = 1; list.push({ t: x.t, a: x.a, hi: x.hi, lo: x.lo, tj: x.tj, ky: x.ky, src: '지인 기록' }); } });
-    catSearch(q, 8).forEach(function (x) { var k = titleKey(x.t); if (used[k]) return; used[k] = 1; list.push({ t: x.t, a: x.a, hi: x.hi, lo: null, src: '기본 목록' }); });
+    catSearch(q, 8).forEach(function (x) { var k = titleKey(x.t); if (used[k]) return; used[k] = 1; list.push({ t: x.t, a: x.a, hi: x.hi, lo: x.lo, src: '기본 목록' }); });
     list.slice(0, 8).forEach(function (x) {
       var dup = have[titleKey(x.t)];
       res.appendChild(h('button', { class: 'btn sm', type: 'button', disabled: dup, text: (dup ? '이미 있음: ' : '추가: ') + x.t + ' · ' + x.a + ' · 최고음 ' + noteKo(x.hi).replace('옥타브', '옥'), on: { click: function () {
