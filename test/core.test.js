@@ -30,4 +30,19 @@ function put(m, sec) { for (let i = 0; i < Math.round(sec / 0.05); i++) K.add(m,
 for (let m = 50; m <= 67; m++) put(m, m >= 62 ? 5 : 2);
 [39, 40, 43, 44].forEach(m => put(m, 6)); [74, 76, 78].forEach(m => put(m, 1.5));
 const KR = K.result(); assert.deepStrictEqual([KR.lo, KR.hi], [50, 67]);
+// 표시 없이 부른 곡들(녹음 분석): 가운데 값이 편한 음역, 양 끝이 한계
+const tops = [67, 68, 68, 68, 68, 69, 69, 71, 72], lows = [50, 50, 50, 50, 50, 53, 54, 56, 56];
+assert.deepStrictEqual(c.deriveProfile(tops.map((h, i) => ({ r: '', lo: lows[i], hi: h, k: 0 }))), { cl: 50, ch: 68, ll: 50, lh: 72 });
+assert.strictEqual(c.deriveProfile([{ r: '', lo: 50, hi: 70, k: null }]), null); // 부르고 싶은 곡은 계산에 안 들어감
+assert.strictEqual(c.deriveProfile([{ r: 'hard', lo: 50, hi: 80, k: 0 }]), null);
+// 녹음 분석기: 300Hz 아래 베이스가 섞여도 멜로디(레3~레4) 음역만 나와야 함
+(function () {
+  const sr = 44100, seg = Math.round(sr * 0.7), notes = []; for (let m = 50; m <= 62; m++) notes.push(m); for (let m = 61; m >= 50; m--) notes.push(m);
+  const x = new Float32Array(seg * notes.length);
+  notes.forEach((m, j) => { const f = 440 * Math.pow(2, (m - 69) / 12), fb = 440 * Math.pow(2, (40 + (j % 5) - 69) / 12);
+    for (let i = 0; i < seg; i++) { const t = i / sr, e = Math.min(1, Math.min(i, seg - i) / 800);
+      x[j * seg + i] = e * (0.25 * Math.sin(2 * Math.PI * f * t) + 0.18 * Math.sin(4 * Math.PI * f * t + 1) + 0.1 * Math.sin(6 * Math.PI * f * t + 2) + 0.08 * Math.sin(8 * Math.PI * f * t)) + 0.3 * Math.sin(2 * Math.PI * fb * t); } });
+  const A = new c.RecAnalyzer(x, sr); while (!A.step(50)) { } const R = A.result();
+  assert.ok(R, 'no result'); assert.ok(Math.abs(R.lo - 50) <= 1 && Math.abs(R.hi - 62) <= 1, 'got ' + R.lo + '~' + R.hi);
+})();
 console.log('core tests OK');

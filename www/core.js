@@ -18,16 +18,26 @@ function bestKey(P,lo,hi,sus){
   }
   return best;
 }
+/* 내 음역을 부른 기록에서 계산한다.
+   "부른 곡" = 음역이 있고, 부른 키가 기록됐거나 편함/컨디션으로 표시한 곡. "무리"는 뺀다.
+   편한 음역: 편함으로 표시한 곡 전체 + 표시 없는 곡들의 가운데 값
+   한계 음역: 부른 곡 전체에서 가장 낮은 음 ~ 가장 높은 음 */
 function deriveProfile(songs){
-  var cl=null,ch=null,ll=null,lh=null;
+  var eL=[],eH=[],pL=[],pH=[],aL=[],aH=[];
   songs.forEach(function(s){
-    if(s.lo==null||s.hi==null||(s.r!=='easy'&&s.r!=='ok'))return;
+    if(s.lo==null||s.hi==null||s.r==='hard')return;
+    if(!(s.r==='easy'||s.r==='ok'||s.k!=null))return;
     var sh=(s.k||0)+(s.o||0),L=s.lo+sh,H=s.hi+sh;
-    if(s.r==='easy'){cl=cl==null?L:Math.min(cl,L);ch=ch==null?H:Math.max(ch,H)}
-    ll=ll==null?L:Math.min(ll,L);lh=lh==null?H:Math.max(lh,H);
+    aL.push(L);aH.push(H);
+    if(s.r==='easy'){eL.push(L);eH.push(H)}else if(s.r!=='ok'){pL.push(L);pH.push(H)}
   });
-  if(cl==null)return null;
-  return {cl:cl,ch:ch,ll:Math.min(ll,cl),lh:Math.max(lh,ch)};
+  if(!eH.length&&!pH.length)return null;
+  function med(a){a=a.slice().sort(function(x,y){return x-y});return a[Math.floor((a.length-1)/2)]}
+  var ch=-999,cl=999;
+  if(eH.length){ch=Math.max.apply(null,eH);cl=Math.min.apply(null,eL)}
+  if(pH.length){ch=Math.max(ch,med(pH));cl=Math.min(cl,med(pL))}
+  if(cl>ch)cl=ch;
+  return {cl:cl,ch:ch,ll:Math.min(Math.min.apply(null,aL),cl),lh:Math.max(Math.max.apply(null,aH),ch)};
 }
 function keyLabel(k,o){
   var s=k===0?'원키':('키 '+(k>0?'+':'')+k);
@@ -114,5 +124,32 @@ RangeMeter.prototype.result=function(){
   if(hi-lo<2)return null;
   return {lo:lo,hi:hi,total:t2};
 };
-if(typeof module!=='undefined')module.exports={noteKo:noteKo,noteIntl:noteIntl,fit:fit,bestKey:bestKey,deriveProfile:deriveProfile,keyLabel:keyLabel,normKey:normKey,encodeShare:encodeShare,decodeShare:decodeShare,rangeOverlap:rangeOverlap,unionProfile:unionProfile,detectPitch:detectPitch,hzToMidi:hzToMidi,RangeMeter:RangeMeter};
+/* ---- 녹음 파일 분석: 목소리 대역 필터 → 음높이 감지 → 음역 ---- */
+function biquadCoef(type,f0,sr,Q){
+  var w=2*Math.PI*f0/sr,al=Math.sin(w)/(2*Q),cs=Math.cos(w),a0=1+al,b0,b1,b2;
+  if(type==='hp'){b0=(1+cs)/2;b1=-(1+cs);b2=(1+cs)/2}else{b0=(1-cs)/2;b1=1-cs;b2=(1-cs)/2}
+  return {b0:b0/a0,b1:b1/a0,b2:b2/a0,a1:-2*cs/a0,a2:(1-al)/a0};
+}
+function biquadRun(x,k){
+  var x1=0,x2=0,y1=0,y2=0,i,v,n=x.length;
+  for(i=0;i<n;i++){v=k.b0*x[i]+k.b1*x1+k.b2*x2-k.a1*y1-k.a2*y2;x2=x1;x1=x[i];y2=y1;y1=v;x[i]=v}
+}
+function RecAnalyzer(x,sr){
+  biquadRun(x,biquadCoef('hp',300,sr,0.707));biquadRun(x,biquadCoef('lp',3400,sr,0.707));
+  this.x=x;this.sr=sr;this.hop=Math.round(sr*0.05);this.win=2048;this.pos=0;this.meter=new RangeMeter();
+}
+/* ms 밀리초 동안만 계산하고 돌아온다. 끝났으면 true */
+RecAnalyzer.prototype.step=function(ms){
+  var t=Date.now(),x=this.x;
+  while(this.pos+this.win<=x.length){
+    var p=detectPitch(x.subarray(this.pos,this.pos+this.win),this.sr,0.97);
+    this.meter.add((p&&p.clarity>=0.8)?hzToMidi(p.f):null,0.05);
+    this.pos+=this.hop;
+    if(ms&&Date.now()-t>ms)return false;
+  }
+  return true;
+};
+RecAnalyzer.prototype.progress=function(){return this.x.length?Math.min(1,this.pos/this.x.length):1};
+RecAnalyzer.prototype.result=function(){return this.meter.result()};
+if(typeof module!=='undefined')module.exports={noteKo:noteKo,noteIntl:noteIntl,fit:fit,bestKey:bestKey,deriveProfile:deriveProfile,keyLabel:keyLabel,normKey:normKey,encodeShare:encodeShare,decodeShare:decodeShare,rangeOverlap:rangeOverlap,unionProfile:unionProfile,detectPitch:detectPitch,hzToMidi:hzToMidi,RangeMeter:RangeMeter,RecAnalyzer:RecAnalyzer};
 
