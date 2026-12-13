@@ -1,0 +1,16 @@
+{
+  "name": "aechang-note",
+  "version": "0.1.0",
+  "private": true,
+  "description": "노래방 애창곡 노트: 내 음역에 맞는 키 추천",
+  "scripts": {
+    "test": "node test/core.test.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "애창곡 노트",
+  "short_name": "애창곡 노트",
+  "description": "노래방 애창곡과 내 음역에 맞는 키 추천",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#69AEF7",
+  "theme_color": "#69AEF7",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

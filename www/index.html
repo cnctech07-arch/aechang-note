@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>애창곡 노트</title>
+<meta name="description" content="노래방 애창곡을 TJ·금영 번호와 함께 적어 두고, 내 음역에 맞는 키를 추천받는 노트">
+<meta name="theme-color" content="#69AEF7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="애창곡 노트">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true">
+  <i style="left:-60px;top:120px;width:210px"></i><i style="left:-90px;top:164px;width:330px"></i><i style="left:-40px;top:208px;width:190px"></i>
+  <i style="right:-70px;top:60px;width:260px"></i><i style="right:-100px;top:104px;width:200px"></i>
+  <i style="right:-60px;top:430px;width:230px"></i><i style="right:-110px;top:474px;width:340px"></i><i style="right:-50px;top:518px;width:170px"></i>
+  <i style="left:-80px;top:640px;width:280px"></i><i style="left:-50px;top:684px;width:180px"></i>
+</div>
+
+<section class="auth" id="auth" hidden>
+  <span class="tag">나만의노래방리스트</span>
+  <h1>애창곡 노트</h1>
+  <form id="auth-form" class="stack">
+    <div class="field"><label for="au-email">이메일 주소</label><input type="text" id="au-email" inputmode="email" autocomplete="username" autocapitalize="off"></div>
+    <div class="field"><label for="au-pw">비밀번호 (6자 이상)</label><input type="password" id="au-pw" autocomplete="current-password"></div>
+    <div class="row"><button class="btn pri" type="submit" id="au-in">로그인</button><button class="btn" type="button" id="au-up">회원가입</button></div>
+    <p class="msg" id="au-msg" role="alert"></p>
+  </form>
+</section>
+
+<div id="shell" hidden>
+<header class="top"><div class="top-in">
+  <span class="tag">나만의노래방리스트</span>
+  <h1>애창곡 노트</h1>
+  <span class="sync" id="sync">불러오는 중</span><a class="who" id="who" href="#me">내 정보</a>
+  <nav class="tabs" id="tabs">
+    <a href="#songs">내 곡</a><a href="#reco">추천</a><a href="#range">내 음역</a><a href="#friends">지인</a>
+  </nav>
+</div></header>
+<main class="wrap" id="app"></main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
